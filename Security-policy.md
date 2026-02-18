@@ -45,6 +45,7 @@ Agile AI runs entirely on **Atlassian Forge**, a serverless platform managed by 
 |------|---------------|------------|
 | Project settings (repo, branch, workflow path) | Forge app storage (`storage.set`) | Encrypted at rest by Atlassian |
 | GitHub PAT | Forge secret storage (`storage.setSecret`) | Encrypted at rest with additional isolation |
+| Webhook HMAC secret | Forge secret storage (`storage.setSecret`) | Encrypted at rest with additional isolation |
 | Workflow status (per issue) | Forge app storage (`storage.set`) | Encrypted at rest by Atlassian |
 
 - All storage is scoped per Jira Cloud site
@@ -93,6 +94,11 @@ No admin scopes, user management scopes, or broad permissions are requested.
 ### Web Trigger
 
 The app exposes a Forge web trigger endpoint (`/workflow-callback`) that receives GitHub Actions workflow completion callbacks. This endpoint:
+- **Authenticates** every request via HMAC-SHA256 signature verification before processing
+- The shared secret is stored in Forge Secure Storage (`storage.setSecret`) and never exposed in logs
+- Callers must include an `x-agile-ai-signature` header containing the hex-encoded HMAC-SHA256 digest of the request body
+- Requests with a missing or invalid signature are rejected with `401` / `403` before any data is written
+- Uses timing-safe comparison (`crypto.timingSafeEqual`) to prevent timing attacks
 - Validates JSON input structure
 - Requires `issueKey` field
 - Only writes to Forge app storage and posts Jira comments
